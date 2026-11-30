@@ -2,6 +2,8 @@
 
 [English](README.md) | 简体中文
 
+**编程 Agent 在你的电脑上运行。你可以随时跟进，需要时接手。**
+
 纸鸢的英文名是 Shayan（/ˈʃɑːjɛn/，读作 SHAH-yen），取自北京的沙燕风筝。
 
 Host 装在你自己的电脑上，以你的用户身份安装，不需要 sudo。它由两个 systemd 用户服务组成：`shayand.service` 和 `shayan-agents.service`。只有 `shayand` 设为开机启动，由它启动 agents 服务。手机和浏览器通过 Relay 连接到它（[Relay 说明](../relay/README.zh-CN.md)），所以电脑不需要开放任何入站端口。
@@ -65,12 +67,12 @@ shayan update --version <版本>      # 安装指定版本，也可以是更旧�
 
    ```sh
    systemctl --user disable --now patchbay-core.service patchbay-supervisor.service
-   rm -f ~/.config/systemd/user/patchbay-core.service ~/.config/systemd/user/patchbay-supervisor.service && systemctl --user daemon-reload
+   rm -f "${XDG_CONFIG_HOME:-$HOME/.config}"/systemd/user/patchbay-core.service "${XDG_CONFIG_HOME:-$HOME/.config}"/systemd/user/patchbay-supervisor.service && systemctl --user daemon-reload
    rm -f ~/.local/bin/patchbay
    chmod -R u+w ~/.local/lib/patchbay && rm -r ~/.local/lib/patchbay
    ```
 
-   它的数据目录和 `~/.config/patchbay/` 留在原处，不再需要时再删。
+   它的数据目录和 `~/.config/patchbay/`（设置了 `$XDG_CONFIG_HOME` 时在其下）留在原处，不再需要时再删。
 2. 照上面的「安装」一节装上纸鸢。
 3. 向 Relay 的管理员要一个新的邀请，重新加入 Relay，再重新配对手机。
 
@@ -126,14 +128,14 @@ systemctl --user stop shayand.service
 
 ```sh
 systemctl --user disable --now shayand.service shayan-agents.service
-rm -f ~/.config/systemd/user/shayand.service ~/.config/systemd/user/shayan-agents.service && systemctl --user daemon-reload
+rm -f "${XDG_CONFIG_HOME:-$HOME/.config}"/systemd/user/shayand.service "${XDG_CONFIG_HOME:-$HOME/.config}"/systemd/user/shayan-agents.service && systemctl --user daemon-reload
 rm -f ~/.local/bin/shayan
 chmod -R u+w ~/.local/lib/shayan && rm -r ~/.local/lib/shayan
 ```
 
 agents 服务的 unit 没有单独设为开机启动，所以第一行中 `systemctl` 会提示它没有安装配置，这是正常的。版本目录是只读的，所以要先 `chmod`。
 
-数据目录和 `~/.config/shayan/`（`host.env` 和 `shayand` 的凭据）会保留。如果不再需要，也可以删除，任务的历史记录和已配对的设备都在其中。这台电脑还会留在 Relay 的允许列表中，需要 Relay 管理员运行 `sudo shayan-relay revoke <hostId>` 移除。
+数据目录和 `~/.config/shayan/`（设置了 `$XDG_CONFIG_HOME` 时在其下；`host.env` 和 `shayand` 的凭据）会保留。如果不再需要，也可以删除，任务的历史记录和已配对的设备都在其中。这台电脑还会留在 Relay 的允许列表中，需要 Relay 管理员运行 `sudo shayan-relay revoke <hostId>` 移除。
 
 ## 故障排查
 
