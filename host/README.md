@@ -2,6 +2,8 @@
 
 English | [简体中文](README.zh-CN.md)
 
+**Run coding agents on your computer. Stay in control wherever you work.**
+
 Shayan (/ˈʃɑːjɛn/ SHAH-yen; 沙燕, *shāyàn*) is named after the Beijing swallow kite. Its Chinese name is 纸鸢.
 
 The Host runs on your own Computer, installed as your user, without sudo. It consists of two systemd user services, `shayand.service` and `shayan-agents.service`. Only `shayand` is enabled, and it starts the agents service. Phones and browsers reach it through a Relay ([Relay guide](../relay/README.md)), so the Computer opens no inbound port.
@@ -65,12 +67,12 @@ Shayan was called Patchbay up to 0.6.1. Patchbay does not update itself into the
 
    ```sh
    systemctl --user disable --now patchbay-core.service patchbay-supervisor.service
-   rm -f ~/.config/systemd/user/patchbay-core.service ~/.config/systemd/user/patchbay-supervisor.service && systemctl --user daemon-reload
+   rm -f "${XDG_CONFIG_HOME:-$HOME/.config}"/systemd/user/patchbay-core.service "${XDG_CONFIG_HOME:-$HOME/.config}"/systemd/user/patchbay-supervisor.service && systemctl --user daemon-reload
    rm -f ~/.local/bin/patchbay
    chmod -R u+w ~/.local/lib/patchbay && rm -r ~/.local/lib/patchbay
    ```
 
-   Its data directory and `~/.config/patchbay/` stay where they are; delete them when you no longer need them.
+   Its data directory and `~/.config/patchbay/` (under `$XDG_CONFIG_HOME` when that is set) stay where they are; delete them when you no longer need them.
 2. Install Shayan as the Install section above says.
 3. Join the Relay again with a new invitation from its administrator, then pair your phone again.
 
@@ -126,14 +128,14 @@ There is no uninstall command. The first line ends all runs:
 
 ```sh
 systemctl --user disable --now shayand.service shayan-agents.service
-rm -f ~/.config/systemd/user/shayand.service ~/.config/systemd/user/shayan-agents.service && systemctl --user daemon-reload
+rm -f "${XDG_CONFIG_HOME:-$HOME/.config}"/systemd/user/shayand.service "${XDG_CONFIG_HOME:-$HOME/.config}"/systemd/user/shayan-agents.service && systemctl --user daemon-reload
 rm -f ~/.local/bin/shayan
 chmod -R u+w ~/.local/lib/shayan && rm -r ~/.local/lib/shayan
 ```
 
 The agents unit is not enabled on its own, so `systemctl` reports in the first line that it has no installation config; that is expected. The version directories are read-only, hence the `chmod`.
 
-The data directory and `~/.config/shayan/` (`host.env` and `shayand`'s credentials) are kept. Delete them too if you do not need them; they hold the run history and the paired devices. The Computer also stays on the Relay's allowlist until the Relay's administrator runs `sudo shayan-relay revoke <hostId>`.
+The data directory and `~/.config/shayan/` (under `$XDG_CONFIG_HOME` when that is set; `host.env` and `shayand`'s credentials) are kept. Delete them too if you do not need them; they hold the run history and the paired devices. The Computer also stays on the Relay's allowlist until the Relay's administrator runs `sudo shayan-relay revoke <hostId>`.
 
 ## Troubleshooting
 
