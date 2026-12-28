@@ -8,20 +8,20 @@
 
 Host 装在你自己的电脑上，以你的用户身份安装，不需要 sudo。它由两个 systemd 用户服务组成：`shayand.service` 和 `shayan-agents.service`。只有 `shayand` 设为开机启动，由它启动 agents 服务。手机和浏览器通过 Relay 连接到它（[Relay 说明](../relay/README.zh-CN.md)），所以电脑不需要开放任何入站端口。
 
-Host 使用自己的安装包运行：`shayan-host-<版本>-<平台>.tar.gz`，经过签名，发布在 [`kotaoching/shayan-releases`](https://github.com/kotaoching/shayan-releases) 的发行版中。安装包自带 Node、`shayand`、命令行工具、agents 服务和 hook 程序，电脑上不需要另装 Node。
+Host 使用自己的安装包运行：`shayan-host-<版本>-<平台>.tar.gz`，发布在 [`kotaoching/shayan-releases`](https://github.com/kotaoching/shayan-releases) 的发行版中，已发布版本的文件不能再更换。安装包自带 Node、`shayand`、命令行工具、agents 服务和 hook 程序，电脑上不需要另装 Node。
 
 ## 系统要求
 
-- Debian 12 或 13，或 Ubuntu 24.04 LTS 或 26.04 LTS，x86_64 或 arm64。
+- Debian 12 或 13，或 Ubuntu 24.04 LTS 或 26.04 LTS，x86_64。
 - 当前用户有 systemd 用户实例：`systemctl --user` 能正常响应。桌面登录和 ssh 登录都会提供。
-- `sudo apt install curl`。如果同时安装了 `minisign`（`sudo apt install minisign`），每次安装和升级都会用发布公钥验证安装包的签名；没有安装时只依赖 HTTPS，安装程序会给出提示。
+- `sudo apt install curl`。
 - 如果通过 ssh 使用这台电脑，或者希望退出登录后任务（run，Agent 的一次运行）继续进行，需要开启 linger：`loginctl enable-linger`（没有权限时用 `sudo loginctl enable-linger <用户>`）。不开启的话，退出登录时 systemd 会停止纸鸢和它的任务，电脑重启后也要等这个用户登录才会启动。
 - 要用的编程 Agent（Claude Code、Codex 或 pi，文档中称为 provider）已经安装、登录，并且在运行安装命令的 shell 的 `PATH` 中。首次安装会把这个 `PATH` 写入 `host.env`，`shayand` 用它查找 provider。
 
 ## 安装
 
 ```sh
-curl -fsSL https://github.com/kotaoching/shayan-releases/releases/download/host/install.sh | sh -s -- [--data-dir <目录>]
+curl -fsSL https://github.com/kotaoching/shayan-releases/raw/HEAD/host/install.sh | sh -s -- [--data-dir <目录>]
 ```
 
 不指定 `--data-dir` 时，数据保存在 `~/.local/share/shayan`。安装指定版本（包括尚未设为最新版本的）：
@@ -30,23 +30,24 @@ curl -fsSL https://github.com/kotaoching/shayan-releases/releases/download/host/
 curl -fsSL https://github.com/kotaoching/shayan-releases/releases/download/host-v<版本>/install.sh | sh -s -- --version <版本>
 ```
 
-这个脚本会下载该版本的安装包，在装有 `minisign` 时用脚本内置的发布公钥验证签名，解压后用 `bash` 运行安装包里的 `install.sh`。安装程序会依次：
+这个脚本会通过 HTTPS 下载该版本的安装包，解压后用 `bash` 运行安装包里的 `install.sh`。安装程序会依次：
 
 1. 确保同一时间只有一个安装在进行。
 2. 把这个版本放到 `~/.local/lib/shayan/versions/<版本>/`，设为只读。
 3. 读取 `host.env`。首次安装时，根据选项和当前 shell 的 `PATH` 生成这个文件，但要等下面各步都成功后才写入。
-4. 停止 `shayand`。agents 服务和其中的任务继续进行，从这一步起不会再有新的任务启动。如果这个版本的 agents 程序不同，而且还有任务在进行，安装会停止，并提示先结束这些任务（`shayan list` 查看，`shayan stop <runId>` 结束一个）。如果已有数据库且版本发生变化，会用这个版本的 `shayand` 备份数据库（`<数据目录>/backups/shayan-<时间>-<版本>.db`），备份失败也会停止。在这一步停止时，`shayand` 会按原样重新启动，其他内容都不改动。
+4. 先用这个版本的 `shayand` 只读地检查：它能在这台电脑上运行，也能打开数据目录里的数据库。不能就停止并说明原因，什么都不改动，已安装的 `shayand` 照常运行。然后停止 `shayand`。agents 服务和其中的任务继续进行，从这一步起不会再有新的任务启动。如果这个版本的 agents 程序不同，而且还有任务在进行，安装会停止，并提示先结束这些任务（`shayan list` 查看，`shayan stop <runId>` 结束一个）。如果已有数据库且版本发生变化，会用这个版本的 `shayand` 备份数据库（`<数据目录>/backups/shayan-<时间>-<版本>.db`），备份失败也会停止。在这一步停止时，`shayand` 会按原样重新启动，其他内容都不改动。
 5. 把 `current` 指向新版本，并让 `~/.local/bin/shayan` 指向 `current` 中的 `shayan`（该位置已有其他文件时不会改动它）。
 6. 根据 `host.env` 写入两个 unit；agents 程序有变化时重启 agents 服务（此时它没有任务，见第 4 步）；启动 `shayand`，并且只把 `shayand` 设为开机启动，开机时由它的 `Wants=` 启动 agents 服务。
 7. `shayand` 在 30 秒内通过 `daemon.sock` 响应，才算安装成功。检查时使用安装包中的 `shayan list` 和 `host.env` 中的凭据，不使用当前 shell 里的 `SHAYAN_TOKEN`、`SHAYAN_SERVICE_ENV`。
 
-安装完成后会输出：安装的版本、配置文件、`shayand` 已响应、查看日志的命令和回滚的命令。如果 linger 没有开启，或者 `~/.local/bin` 不在 `PATH` 中，也会给出对应的命令。
+安装完成后会输出：安装的版本、配置文件、`shayand` 已响应、查看日志的命令；备份过数据库时还有回滚的命令。还没有设置 Relay 时，还会提示接下来要做的事。如果 linger 没有开启，或者 `~/.local/bin` 不在 `PATH` 中，也会给出对应的命令。
 
 首次安装后：
 
 - 用 `shayan relay join` 加入一个 Relay：运行 Relay 管理员给你的那一行命令（管理员通过 `sudo shayan-relay invite` 生成）。
 - `shayan relay` 显示 `connected` 后，运行 `shayan devices pair` 配对手机。
 - `shayan doctor` 会逐项检查安装状态。
+- 数据目录不是默认的，每个命令都要在 `shayan` 后面加 `--data-dir <目录>`：`shayan` 不读 `host.env`。安装程序也会这样提示。
 
 ## 升级
 
@@ -55,26 +56,11 @@ shayan update                      # 升级到最新版本（比已安装的新�
 shayan update --version <版本>      # 安装指定版本，也可以是更旧的版本
 ```
 
-`shayan update` 运行的是已安装版本中的 `fetch.sh`。如果 `shayan` 本身坏了，可以直接运行：`~/.local/lib/shayan/current/fetch.sh [--version <版本>]`。装有 `minisign` 时，它只信任已安装版本中的发布公钥。
+更旧的版本只有在能打开数据目录里的数据库时才能安装。全新安装之后（见"回滚"），它之前的版本都打不开。会先检查这一点的安装程序（上面第 4 步）会停止，什么都不改动；0.7.x 及更早版本的安装程序不检查，会切换到旧版本，`shayand` 启动不了，Shayan 就停止工作了。
+
+`shayan update` 运行的是已安装版本中的 `fetch.sh`。如果 `shayan` 本身坏了，可以直接运行：`~/.local/lib/shayan/current/fetch.sh [--version <版本>]`。
 
 升级期间 `shayand` 会停几秒，agents 服务和进行中的任务不受影响。如果新版本的 agents 程序不同，而且还有任务在进行，升级会停止，不安装任何内容（见上面第 4 步）：结束这些任务后再升级。
-
-## 从 Patchbay 0.6.1 换过来
-
-纸鸢到 0.6.1 为止叫 Patchbay。Patchbay 不会自己升级成新名字，纸鸢也不读 Patchbay 的数据，所以要手工换一次：
-
-1. 卸掉 Patchbay。它的服务用的还是 0.6.1 的名字；第一行会结束它的运行：
-
-   ```sh
-   systemctl --user disable --now patchbay-core.service patchbay-supervisor.service
-   rm -f "${XDG_CONFIG_HOME:-$HOME/.config}"/systemd/user/patchbay-core.service "${XDG_CONFIG_HOME:-$HOME/.config}"/systemd/user/patchbay-supervisor.service && systemctl --user daemon-reload
-   rm -f ~/.local/bin/patchbay
-   chmod -R u+w ~/.local/lib/patchbay && rm -r ~/.local/lib/patchbay
-   ```
-
-   它的数据目录和 `~/.config/patchbay/`（设置了 `$XDG_CONFIG_HOME` 时在其下）留在原处，不再需要时再删。
-2. 照上面的「安装」一节装上纸鸢。
-3. 向 Relay 的管理员要一个新的邀请，重新加入 Relay，再重新配对手机。
 
 ## 配置
 
@@ -85,7 +71,7 @@ shayan update --version <版本>      # 安装指定版本，也可以是更旧�
 | 键 | 含义 |
 | --- | --- |
 | `DATA_DIR` | 数据目录，绝对路径。不指定 `--data-dir` 时为 `~/.local/share/shayan`。 |
-| `UPDATE_SOURCE` | `shayan update` 获取版本的位置：`https://github.com/kotaoching/shayan-releases/releases/download/host`，或本机上布局相同的目录。`shayand` 每天从这里读取一次 `latest`，有更新的版本时在 Web 的设置页中提示。 |
+| `UPDATE_SOURCE` | `shayan update` 获取版本的位置：`https://github.com/kotaoching/shayan-releases/releases/download/host`，或本机上布局相同的目录。`shayand` 每天在这里查一次最新版本，有更新的版本时在 Web 的设置页中提示。 |
 | `PATH` | `shayand` 查找 provider 时使用的 `PATH`，写入它的 unit。首次安装时取自当前 shell。 |
 | `SERVICE_ENV` | `shayand` 写入凭据的文件。只有安装时设置了 `SHAYAN_SERVICE_ENV` 才会有这一行；否则这个文件是 `host.env` 旁边的 `service.env`。 |
 
@@ -118,9 +104,11 @@ systemctl --user stop shayand.service
 - 安装之后发生的事情，比如新的任务、新的配对，都会丢失。
 - 如果两个版本之间数据库没有变化，只运行第三条命令即可。
 
-更早的版本可以按版本号安装（见"升级"中的第二条命令）。
+如果安装时数据目录里没有数据库，就不能回滚。这是全新安装：新版本用不了旧的数据库时，会要求先把数据目录移开；之前的版本也用不了新的数据库。这时没有备份，安装程序也不输出回滚的命令。也不要按版本号安装这些版本（见"升级"）。
 
-安装失败（`shayand` 在 30 秒内没有响应）时，安装程序以状态 1 退出，并输出查看日志的命令和上面这些命令。它不会改动 `shayand` 的 unit（systemd 会继续重启它），也不会自动切回旧版本。
+能打开当前数据库的更早版本，可以按版本号安装（见"升级"中的第二条命令）。
+
+安装失败（`shayand` 在 30 秒内没有响应）时，安装程序以状态 1 退出，并输出查看日志的命令；备份过数据库时，还会输出上面这些命令，否则提示排除原因后再运行一次。它不会改动 `shayand` 的 unit（systemd 会继续重启它），也不会自动切回旧版本。
 
 ## 卸载
 

@@ -8,20 +8,20 @@ Shayan (/ˈʃɑːjɛn/ SHAH-yen; 沙燕, *shāyàn*) is named after the Beijing 
 
 The Host runs on your own Computer, installed as your user, without sudo. It consists of two systemd user services, `shayand.service` and `shayan-agents.service`. Only `shayand` is enabled, and it starts the agents service. Phones and browsers reach it through a Relay ([Relay guide](../relay/README.md)), so the Computer opens no inbound port.
 
-It runs from its own package, `shayan-host-<version>-<platform>.tar.gz`, signed and published in the releases of [`kotaoching/shayan-releases`](https://github.com/kotaoching/shayan-releases). The package carries its own Node, `shayand`, the CLI, the agents service and the hook helper, so the Computer does not need Node.
+It runs from its own package, `shayan-host-<version>-<platform>.tar.gz`, published in the releases of [`kotaoching/shayan-releases`](https://github.com/kotaoching/shayan-releases); the files of a published version cannot be changed. The package carries its own Node, `shayand`, the CLI, the agents service and the hook helper, so the Computer does not need Node.
 
 ## Requirements
 
-- Debian 12 or 13, or Ubuntu 24.04 LTS or 26.04 LTS, on x86_64 or arm64.
+- Debian 12 or 13, or Ubuntu 24.04 LTS or 26.04 LTS, on x86_64.
 - A systemd user instance for your user: `systemctl --user` must answer. A desktop login or an ssh login provides one.
-- `sudo apt install curl`. With `minisign` installed as well (`sudo apt install minisign`), every install and upgrade verifies the package's signature against the release key. Without it, the installer relies on HTTPS alone and says so.
+- `sudo apt install curl`.
 - If you use the Computer over ssh, or want runs to continue after you log out, enable lingering: `loginctl enable-linger` (where that is not allowed, `sudo loginctl enable-linger <user>`). Without it, systemd stops Shayan and its runs when you log out, and after a reboot nothing starts until you log in.
 - The coding agents you want to use (Claude Code, Codex or pi; the docs call them providers) installed, logged in and on the `PATH` of the shell you install from. The first install saves that `PATH` in `host.env`, and `shayand` finds the providers with it.
 
 ## Install
 
 ```sh
-curl -fsSL https://github.com/kotaoching/shayan-releases/releases/download/host/install.sh | sh -s -- [--data-dir <dir>]
+curl -fsSL https://github.com/kotaoching/shayan-releases/raw/HEAD/host/install.sh | sh -s -- [--data-dir <dir>]
 ```
 
 Without `--data-dir`, data is kept in `~/.local/share/shayan`. To install a specific version, including one not yet marked as the latest:
@@ -30,23 +30,24 @@ Without `--data-dir`, data is kept in `~/.local/share/shayan`. To install a spec
 curl -fsSL https://github.com/kotaoching/shayan-releases/releases/download/host-v<version>/install.sh | sh -s -- --version <version>
 ```
 
-The script downloads that version's package, verifies its signature with the release key built into the script (when `minisign` is installed), unpacks it and runs the package's own `install.sh` with `bash`. That installer:
+The script downloads that version's package over HTTPS, unpacks it and runs the package's own `install.sh` with `bash`. That installer:
 
 1. Runs one install at a time.
 2. Puts the version in `~/.local/lib/shayan/versions/<version>/`, read-only.
 3. Reads `host.env`. On the first install it writes the file from the options and the current shell's `PATH`, but only after the steps below succeed.
-4. Stops `shayand`. The agents service and its runs keep going; no new run can start from this point. If the agents program in this version is different and runs are open, it stops and asks you to end them first (`shayan list` shows them, `shayan stop <runId>` ends one). If there is a database and the version changes, it backs the database up with this version's `shayand` (`<data dir>/backups/shayan-<time>-<version>.db`), and stops if that fails. Whenever it stops here, it starts `shayand` again as it was and changes nothing else.
+4. Checks first, read-only, with this version's `shayand`: that it runs on this Computer and can open the database in the data directory. If not, it stops and says why; nothing is changed, and the installed `shayand` keeps running. Then it stops `shayand`. The agents service and its runs keep going; no new run can start from this point. If the agents program in this version is different and runs are open, it stops and asks you to end them first (`shayan list` shows them, `shayan stop <runId>` ends one). If there is a database and the version changes, it backs the database up with this version's `shayand` (`<data dir>/backups/shayan-<time>-<version>.db`), and stops if that fails. Whenever it stops here, it starts `shayand` again as it was and changes nothing else.
 5. Points `current` at the new version, and `~/.local/bin/shayan` at the `shayan` in `current` (an unrelated file already at that path is left alone).
 6. Writes the two units from `host.env`, restarts the agents service if its program changed (it has no runs at this point, see step 4), starts `shayand`, and enables only `shayand`. At boot, its `Wants=` starts the agents service.
 7. Counts the install as done only if `shayand` answers on `daemon.sock` within 30 seconds. It checks with the package's `shayan list`, using the credentials from `host.env`, not `SHAYAN_TOKEN` or `SHAYAN_SERVICE_ENV` from your shell.
 
-When it finishes, it prints the installed version, the configuration file, that `shayand` answered, the command to read the logs and the command to roll back. If lingering is off, or `~/.local/bin` is not on your `PATH`, it prints the command that fixes it.
+When it finishes, it prints the installed version, the configuration file, that `shayand` answered, the command to read the logs and, when it backed the database up, the commands to roll back. While no Relay is set, it says what to do next. If lingering is off, or `~/.local/bin` is not on your `PATH`, it prints the command that fixes it.
 
 After the first install:
 
 - Join a Relay with `shayan relay join`: run the line the Relay's administrator gives you (they get it from `sudo shayan-relay invite`).
 - When `shayan relay` shows `connected`, run `shayan devices pair` to pair a phone.
 - `shayan doctor` checks the setup item by item.
+- With a data directory other than the default, put `--data-dir <dir>` right after `shayan` in each command: `shayan` does not read `host.env`. The installer says so too.
 
 ## Upgrade
 
@@ -55,26 +56,11 @@ shayan update                      # the latest version, if it is newer than the
 shayan update --version <version>  # that version, older ones too
 ```
 
-`shayan update` runs the `fetch.sh` of the installed version. If `shayan` itself is broken, run it directly: `~/.local/lib/shayan/current/fetch.sh [--version <version>]`. With `minisign` installed, it trusts only the release keys in the installed version.
+An older version can be installed only if it can open the database in the data directory. After a fresh install (see "Roll back"), the versions before it cannot. An installer that checks this first (step 4 above) stops without changing anything; the installers of 0.7.x and earlier do not check, so they switch to the old version, `shayand` does not start, and Shayan stops working.
+
+`shayan update` runs the `fetch.sh` of the installed version. If `shayan` itself is broken, run it directly: `~/.local/lib/shayan/current/fetch.sh [--version <version>]`.
 
 During an upgrade `shayand` is down for a few seconds, while the agents service and running runs continue. If the new version's agents program is different and runs are open, the upgrade stops without installing anything (step 4 above): end those runs, then upgrade.
-
-## Moving from Patchbay 0.6.1
-
-Shayan was called Patchbay up to 0.6.1. Patchbay does not update itself into the new name, and Shayan does not read Patchbay's data, so the move is made once by hand:
-
-1. Remove Patchbay. Its services have the names they had in 0.6.1; the first line ends its runs:
-
-   ```sh
-   systemctl --user disable --now patchbay-core.service patchbay-supervisor.service
-   rm -f "${XDG_CONFIG_HOME:-$HOME/.config}"/systemd/user/patchbay-core.service "${XDG_CONFIG_HOME:-$HOME/.config}"/systemd/user/patchbay-supervisor.service && systemctl --user daemon-reload
-   rm -f ~/.local/bin/patchbay
-   chmod -R u+w ~/.local/lib/patchbay && rm -r ~/.local/lib/patchbay
-   ```
-
-   Its data directory and `~/.config/patchbay/` (under `$XDG_CONFIG_HOME` when that is set) stay where they are; delete them when you no longer need them.
-2. Install Shayan as the Install section above says.
-3. Join the Relay again with a new invitation from its administrator, then pair your phone again.
 
 ## Configuration
 
@@ -85,7 +71,7 @@ Once the file exists, an option that differs from it has no effect, and the inst
 | Key | Meaning |
 | --- | --- |
 | `DATA_DIR` | The data directory, an absolute path. Without `--data-dir` it is `~/.local/share/shayan`. |
-| `UPDATE_SOURCE` | Where `shayan update` gets versions from: `https://github.com/kotaoching/shayan-releases/releases/download/host`, or a local directory with the same layout. `shayand` reads `latest` from it once a day and shows a notice in the Web's Settings when a newer version is available. |
+| `UPDATE_SOURCE` | Where `shayan update` gets versions from: `https://github.com/kotaoching/shayan-releases/releases/download/host`, or a local directory with the same layout. `shayand` looks there for the latest version once a day and shows a notice in the Web's Settings when a newer version is available. |
 | `PATH` | The `PATH` that `shayand` uses to find providers, written into its unit. The first install takes it from your shell. |
 | `SERVICE_ENV` | The file where `shayand` writes its credentials. Present only if `SHAYAN_SERVICE_ENV` was set during the install; otherwise the file is `service.env` next to `host.env`. |
 
@@ -118,9 +104,11 @@ The second command uses the previous version's `shayand` to put the database bac
 - Whatever happened after the install, such as new runs or new pairings, is lost.
 - If the database did not change between the two versions, the third command alone is enough.
 
-For an older version, install it by its version number (the second command under "Upgrade").
+If the data directory had no database when you installed, there is no going back. That is a fresh install, which a new version asks for when it cannot use the old database, and the versions before it cannot use the new one. There is no backup, and the installer prints no commands to go back. Do not install those versions by version number either (see "Upgrade").
 
-If an install fails (`shayand` does not answer within 30 seconds), the installer exits with status 1 and prints the log command and these commands. It leaves the `shayand` unit as it is (systemd keeps restarting it) and does not switch back on its own.
+For an older version that can open the current database, install it by its version number (the second command under "Upgrade").
+
+If an install fails (`shayand` does not answer within 30 seconds), the installer exits with status 1 and prints the log command, and these commands if it backed the database up; otherwise it says to run it again once the cause is fixed. It leaves the `shayand` unit as it is (systemd keeps restarting it) and does not switch back on its own.
 
 ## Uninstall
 
