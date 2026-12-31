@@ -49,6 +49,23 @@ After the first install:
 - `shayan doctor` checks the setup item by item.
 - With a data directory other than the default, put `--data-dir <dir>` right after `shayan` in each command: `shayan` does not read `host.env`. The installer says so too.
 
+## Keep the Computer awake
+
+While the Computer sleeps, nothing runs on it and your phone cannot reach it. A Computer with a desktop may go to sleep when nobody is using it, and a laptop does when you close its lid. A server without a desktop does not go to sleep by itself.
+
+To turn sleep off, with effect at once:
+
+```sh
+sudo mkdir -p /etc/systemd/sleep.conf.d
+printf '[Sleep]\nAllowSuspend=no\nAllowHibernation=no\n' | sudo tee /etc/systemd/sleep.conf.d/shayan.conf
+```
+
+This is for the whole Computer, whether or not anything is running: it no longer sleeps when you close the lid or ask it to, and a laptop goes on using its battery. To allow sleep again, remove the file:
+
+```sh
+sudo rm /etc/systemd/sleep.conf.d/shayan.conf
+```
+
 ## Upgrade
 
 ```sh
@@ -92,16 +109,18 @@ The units contain only `--data-dir`, `PATH` and `SHAYAN_UPDATE_SOURCE`, plus `SH
 The Computer keeps the version that was replaced, so you can go back to it without a download. The database was backed up when the version changed. Restore that backup first, because the newer `shayand` may have changed the database in a way the older one cannot read. The installer prints these commands with the actual paths on your Computer; run them in order:
 
 ```sh
-systemctl --user stop shayand.service
+systemctl --user stop shayand.service shayan-agents.service
 ~/.local/lib/shayan/versions/<previous version>/bin/shayand --data-dir <data dir> --restore <data dir>/backups/shayan-<time>-<version>.db --force
 ~/.local/lib/shayan/versions/<previous version>/install.sh
 ```
 
 The second command uses the previous version's `shayand` to put the database back as it was before the install, and keeps the current one beside it (`shayan-<time>-replaced.db`).
 
-- With `--force`, open runs stay open; they were open in the backup too.
+- Runs begun after the install are lost. What becomes of the others depends on whether the install replaced the agents process, which holds the runs' processes:
+  - If it did, every open run was begun since. The first command stops `shayan-agents.service` too, which ends them.
+  - If it did not, the installer prints the first command without `shayan-agents.service`, and runs from before the install stay open. End the later ones first, with `shayan list` and `shayan stop <runId>`. If `shayand` no longer answers, their processes run on out of sight; once you have gone back and no run is open, `systemctl --user restart shayan-agents.service` ends them.
 - If the current database cannot be read, all paired devices are revoked and each phone has to pair again.
-- Whatever happened after the install, such as new runs or new pairings, is lost.
+- Whatever else happened after the install, such as new pairings, is lost too.
 - If the database did not change between the two versions, the third command alone is enough.
 
 If the data directory had no database when you installed, there is no going back. That is a fresh install, which a new version asks for when it cannot use the old database, and the versions before it cannot use the new one. There is no backup, and the installer prints no commands to go back. Do not install those versions by version number either (see "Upgrade").

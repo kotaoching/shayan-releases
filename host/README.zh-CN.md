@@ -49,6 +49,23 @@ curl -fsSL https://github.com/kotaoching/shayan-releases/releases/download/host-
 - `shayan doctor` 会逐项检查安装状态。
 - 数据目录不是默认的，每个命令都要在 `shayan` 后面加 `--data-dir <目录>`：`shayan` 不读 `host.env`。安装程序也会这样提示。
 
+## 让电脑不睡眠
+
+电脑睡眠时，上面的任务都会停住，手机也连不上它。带桌面的电脑没人用时可能会自己睡眠，笔记本合上盖子就会睡眠。没有桌面的服务器不会自己睡眠。
+
+关闭睡眠，立即生效：
+
+```sh
+sudo mkdir -p /etc/systemd/sleep.conf.d
+printf '[Sleep]\nAllowSuspend=no\nAllowHibernation=no\n' | sudo tee /etc/systemd/sleep.conf.d/shayan.conf
+```
+
+这个设置对整台电脑有效，没有任务时也一样：合上盖子或者手动选择睡眠，电脑都不会睡眠，笔记本会继续耗电。要恢复睡眠，删掉这个文件：
+
+```sh
+sudo rm /etc/systemd/sleep.conf.d/shayan.conf
+```
+
 ## 升级
 
 ```sh
@@ -92,16 +109,18 @@ shayan update --version <版本>      # 安装指定版本，也可以是更旧�
 电脑上会保留被替换的上一个版本，回滚不需要重新下载。切换版本时数据库已经备份过；回滚时要先恢复这份备份，因为新版本的 `shayand` 可能已经修改了数据库，旧版本无法读取。安装程序会输出下面这些命令，并带上这台电脑上的实际路径，按顺序运行即可：
 
 ```sh
-systemctl --user stop shayand.service
+systemctl --user stop shayand.service shayan-agents.service
 ~/.local/lib/shayan/versions/<上一个版本>/bin/shayand --data-dir <数据目录> --restore <数据目录>/backups/shayan-<时间>-<版本>.db --force
 ~/.local/lib/shayan/versions/<上一个版本>/install.sh
 ```
 
 第二条命令用上一个版本的 `shayand` 把数据库恢复到这次安装之前的状态，当前的数据库会保留在旁边（`shayan-<时间>-replaced.db`）。
 
-- 使用 `--force` 时，进行中的任务仍保持进行中，它们在备份中也是进行中的。
+- 安装之后才开始的任务会丢失。其余任务怎么样，要看这次安装有没有替换 agents 进程（任务的进程都由它持有）：
+  - 替换了：进行中的任务都是安装之后开始的。第一条命令会把 `shayan-agents.service` 一起停掉，这些任务随之结束。
+  - 没有替换：安装程序输出的第一条命令不带 `shayan-agents.service`，安装之前就在进行的任务保持进行中。先用 `shayan list` 和 `shayan stop <runId>` 结束安装之后开始的任务。如果 `shayand` 已经没有响应，它们的进程会在看不到的地方继续运行；回滚完成、没有任务在进行时，运行 `systemctl --user restart shayan-agents.service` 即可清掉。
 - 如果当前数据库无法读取，所有已配对的设备都会被撤销，手机需要重新配对。
-- 安装之后发生的事情，比如新的任务、新的配对，都会丢失。
+- 安装之后发生的其他事情，比如新的配对，也会丢失。
 - 如果两个版本之间数据库没有变化，只运行第三条命令即可。
 
 如果安装时数据目录里没有数据库，就不能回滚。这是全新安装：新版本用不了旧的数据库时，会要求先把数据目录移开；之前的版本也用不了新的数据库。这时没有备份，安装程序也不输出回滚的命令。也不要按版本号安装这些版本（见"升级"）。
